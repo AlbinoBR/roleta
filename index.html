@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<title>Roleta - Fatias Iguais com Animação</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root{
+    --size: 360px;
+    --radius: calc(var(--size) / 2);
+    --label-dist: calc(var(--radius) * 0.58);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:#f4f4f4;
+    font-family:Arial, sans-serif;
+  }
+  .wrap{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:14px;
+  }
+  .container{
+    width:var(--size);
+    height:var(--size);
+    position:relative;
+  }
+  .roleta{
+    width:100%;
+    height:100%;
+    border-radius:50%;
+    border:5px solid #333;
+    position:relative;
+    overflow:hidden;
+    transition:none;
+  }
+  .ponteiro{
+    position:absolute;
+    left:50%;
+    top:-34px;
+    transform:translateX(-50%);
+    width:0;
+    height:0;
+    border-left:18px solid transparent;
+    border-right:18px solid transparent;
+    border-top:36px solid #222;
+    z-index:10;
+  }
+  .label{
+    position:absolute;
+    top:50%;
+    left:50%;
+    width:120px;
+    text-align:center;
+    font-weight:700;
+    font-size:18px;
+    line-height:1;
+    pointer-events:none;
+    text-shadow:0 1px 2px rgba(0,0,0,0.5);
+  }
+  .controls{ display:flex; flex-direction:column; align-items:center; gap:8px; }
+  button{
+    padding:10px 16px;
+    border-radius:6px;
+    border:none;
+    background:#222;
+    color:#fff;
+    cursor:pointer;
+    font-size:16px;
+  }
+  #resultado{ font-weight:700; min-height:20px; }
+  #resetBtn{ background:#555; }
+  @media (max-width:420px){
+    :root{ --size: 300px; --label-dist: calc((var(--size) / 2) * 0.58); }
+    .label{ width:100px; font-size:16px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="container">
+    <div class="ponteiro"></div>
+    <canvas id="roletaCanvas" width="360" height="360"></canvas>
+  </div>
+  <div class="controls">
+    <button id="btnGirar">Girar Roleta</button>
+    <div id="resultado"></div>
+    <button id="resetBtn">Resetar Roleta</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('roletaCanvas');
+  const ctx = canvas.getContext('2d');
+  const btn = document.getElementById('btnGirar');
+  const resultado = document.getElementById('resultado');
+  const resetBtn = document.getElementById('resetBtn');
+
+  const premios = [
+    {nome:'Mochila', cor:'#ffcc00'},
+    {nome:'Boné', cor:'#ff4444'},
+    {nome:'Garrafa', cor:'#44aaff'}
+  ];
+
+  const numFatias = premios.length;
+  const anguloPorFat = 2 * Math.PI / numFatias;
+  const raio = canvas.width/2;
+
+  function desenharRoleta(anguloOffset=0){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(let i=0;i<numFatias;i++){
+      const start = i*anguloPorFat + anguloOffset;
+      const end = start + anguloPorFat;
+      ctx.beginPath();
+      ctx.moveTo(raio,raio);
+      ctx.arc(raio,raio,raio,start,end);
+      ctx.closePath();
+      ctx.fillStyle = premios[i].cor;
+      ctx.fill();
+
+      const angLabel = start + anguloPorFat/2;
+      ctx.save();
+      ctx.translate(raio + Math.cos(angLabel)*(raio*0.65),
+                    raio + Math.sin(angLabel)*(raio*0.65));
+      ctx.rotate(angLabel + Math.PI/2);
+      ctx.fillStyle = '#fff';
+      if(premios[i].nome==='Mochila') ctx.fillStyle='#000';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 16px Arial';
+      ctx.fillText(premios[i].nome,0,0);
+      ctx.restore();
+    }
+  }
+
+  let anguloAtual = 0;
+  desenharRoleta(0);
+
+  // Bloqueia roleta se já girou
+  if(localStorage.getItem('roleta_girada') === 'true'){
+    btn.disabled = true;
+    resultado.textContent = 'Você já girou a roleta 🎯';
+  }
+
+  function girarRoleta(prêmioIndex){
+    let duracao = 4000;
+    const start = performance.now();
+    const voltas = 6;
+
+    const alvo = - (prêmioIndex*anguloPorFat + anguloPorFat/2) - Math.PI/2;
+
+    function anim(now){
+      let t = (now - start)/duracao;
+      if(t>1) t=1;
+      const ease = 1 - Math.pow(1-t,3);
+      const ang = anguloAtual + ease*(2*Math.PI*voltas + alvo - anguloAtual);
+      desenharRoleta(ang);
+      if(t<1){
+        requestAnimationFrame(anim);
+      } else {
+        anguloAtual = ang % (2*Math.PI);
+        resultado.textContent = 'Você ganhou: '+premios[prêmioIndex].nome+' 🎉';
+      }
+    }
+    requestAnimationFrame(anim);
+  }
+
+  btn.addEventListener('click',()=>{
+    // Verifica novamente antes de girar
+    if(localStorage.getItem('roleta_girada') === 'true') return;
+
+    btn.disabled = true; // bloqueia imediatamente
+    resultado.textContent='Girando...';
+    localStorage.setItem('roleta_girada','true'); // marca como girada
+
+    const prêmioIndex = Math.floor(Math.random()*numFatias);
+    girarRoleta(prêmioIndex);
+  });
+
+  // Botão de reset com senha
+  resetBtn.addEventListener('click',()=>{
+    const senha = prompt('Digite a senha para resetar a roleta:');
+    if(senha === 'p4t3t3f5'){
+      localStorage.removeItem('roleta_girada');
+      btn.disabled = false;
+      resultado.textContent = 'Roleta resetada! Você pode girar novamente.';
+    } else {
+      alert('Senha incorreta!');
+    }
+  });
+
+})();
+</script>
+</body>
+</html>
